@@ -151,11 +151,14 @@ impl AbpError {
 // Purpose: Serializable shape of the universal error response envelope's `payload` field (schemaVersion + refMsgId + code + message).
 // Uses: serde::Serialize derive.
 // Used by: future error_responder module (Phase 1+).
+// Discovered: ErrorPayload: serialize schemaVersion (not schema_version) and refMsgId (not ref_msg_id) on the wire — they MUST carry the wire-level camelCase names exactly.
 #[derive(Debug, Serialize)]
 pub struct ErrorPayload<'a> {
     /// Always present in the wire layer's response.
+    #[serde(rename = "schemaVersion")]
     pub schema_version: &'a str,
     /// Echoes the failed message's `msgId`. Empty string if unknown.
+    #[serde(rename = "refMsgId")]
     pub ref_msg_id: &'a str,
     /// Stable error code.
     pub code: &'a str,

@@ -39,8 +39,8 @@ use serde_json::{json, Value};
 /// The response mirrors what the FLOW doc spec shows for the
 /// handshake acknowledgement: a session id + the schema version the
 /// server chose to respond with.
-// Discovered: session_init_ack: build session/init_ack response payload.
-pub fn session_init_ack(parsed: &ParsedEnvelope) -> Value {
+// Discovered: session_init_ack: build session/init_ack response payload + return the freshly-minted session id.
+pub fn session_init_ack(parsed: &ParsedEnvelope) -> (String, Value) {
     // Echo back the sdkType so the client can verify what it sent,
     // and emit a deterministic placeholder session id. Phase 2's
     // session-management handler will replace this with the real one.
@@ -50,11 +50,15 @@ pub fn session_init_ack(parsed: &ParsedEnvelope) -> Value {
         .and_then(Value::as_str)
         .unwrap_or("browser");
 
-    json!({
-        "sessionId": format!("sess_{}", parsed.envelope.msg_id),
+    let new_session_id = format!("sess_{}", parsed.envelope.msg_id);
+    let payload = json!({
+        // schemaVersion MUST be at payload root per PRD AC-1 + FLOW Flow 2.
+        "schemaVersion": parsed.schema_version.to_string(),
+        "sessionId": new_session_id.clone(),
         "serverVersion": parsed.schema_version.to_string(),
         "sdkType": sdk_type,
-    })
+    });
+    (new_session_id, payload)
 }
 
 /// Response message `type` for the acknowledgement.

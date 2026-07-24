@@ -37,19 +37,24 @@ use crate::handlers;
 use serde_json::Value;
 
 /// Dispatch a parsed envelope to its handler and return the response
-/// envelope's payload.
+/// envelope's payload plus the new session id (when a handler
+/// mints one). The session id is `Some` only for handlers that issue
+/// a session (currently just `session/init`); other handlers return
+/// `None` and the caller's existing session (if any) is preserved.
 ///
 /// Errors:
 /// - `HANDLER_NOT_REGISTERED` — `type` is in the catalog but no handler
 ///   is registered. Phase 2's universal error responder wraps this.
 // Discovered: dispatch: type-match dispatch from ParsedEnvelope to handler.
-pub fn dispatch(parsed: &crate::envelope::ParsedEnvelope) -> Result<(String, Value), AbpError> {
+pub fn dispatch(
+    parsed: &crate::envelope::ParsedEnvelope,
+) -> Result<(String, Value, Option<String>), AbpError> {
     let msg_type = &parsed.envelope.msg_type;
 
     if msg_type == "session/init" {
-        let payload = handlers::session_init_ack(parsed);
+        let (new_session_id, payload) = handlers::session_init_ack(parsed);
         let response_type = handlers::SESSION_INIT_ACK;
-        return Ok((response_type.to_string(), payload));
+        return Ok((response_type.to_string(), payload, Some(new_session_id)));
     }
 
     // Catalog-known type with no handler yet. Phase 2 grows the
@@ -61,12 +66,23 @@ pub fn dispatch(parsed: &crate::envelope::ParsedEnvelope) -> Result<(String, Val
 /// Wrap a handler result into the response envelope shape: every
 /// response uses the same outer envelope. msgId is taken from the
 /// request so the client can correlate replies.
+///
+/// `new_session_id` is `Some` for handshakes; when present, it
+/// overrides the request's session on the response envelope so the
+/// client learns its freshly-minted session id at envelope level
+/// (per FLOW Flow 2 step 9).
 // Discovered: response_envelope: wrap (msg_type, payload) into Envelope.
-pub fn response_envelope(request: &Envelope, response_type: String, payload: Value) -> Envelope {
+pub fn response_envelope(
+    request: &Envelope,
+    response_type: String,
+    payload: Value,
+    new_session_id: Option<String>,
+) -> Envelope {
+    let session = new_session_id.unwrap_or_else(|| request.session.clone());
     Envelope {
         msg_id: format!("resp_{}", request.msg_id),
         msg_type: response_type,
-        session: request.session.clone(),
+        session,
         payload,
     }
 }

@@ -37,8 +37,9 @@ pub async fn handle(
     };
 
     match router::dispatch(&parsed) {
-        Ok((response_type, payload)) => {
-            let response_envelope = router::response_envelope(&request, response_type, payload);
+        Ok((response_type, payload, new_session_id)) => {
+            let response_envelope =
+                router::response_envelope(&request, response_type, payload, new_session_id);
             match serde_json::to_value(&response_envelope) {
                 Ok(v) => axum::Json(v).into_response(),
                 Err(e) => error_response(&request, AbpError::InternalError(e.to_string())),

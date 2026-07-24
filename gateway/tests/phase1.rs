@@ -94,7 +94,7 @@ use axum::http::{Request, StatusCode};
 use gateway::{
     catalog::{Catalog, CatalogError},
     envelope::Envelope,
-    error::AbpError,
+    error::{AbpError, ErrorPayload},
     parser,
     registry::Registry,
     transport::AppState,
@@ -136,7 +136,7 @@ async fn post_message(router: axum::Router, body: Value) -> (StatusCode, Value) 
 }
 
 // CID:gateway-phase1-tests-001 - parser_accepts_valid_envelope
-// Why: Vertical slice — full happy-path validation chain succeeds. The /abp/message route returns HTTP 200 with a session/init_ack envelope whose payload carries serverVersion + sdkType.
+// Why: Vertical-slice integration: POST a valid session/init and verify HTTP 200 + session/init_ack envelope. Maps IMPL Phase 1 tests #1 + #8. Asserts schemaVersion at payload root + new session id at envelope level (per FLOW Flow 2 + scout phase1 gap fixes).
 // Verifies: IMPL Phase 1 "Parser accepts a valid envelope, returns parsed struct".
 #[tokio::test]
 async fn parser_accepts_valid_envelope() {
@@ -157,6 +157,12 @@ async fn parser_accepts_valid_envelope() {
     assert_eq!(json["payload"]["sdkType"], "browser");
     assert_eq!(json["payload"]["serverVersion"], "1.0.0");
     assert_eq!(json["payload"]["sessionId"], "sess_m1");
+    // Scout gap fix 1: schemaVersion MUST be at payload root.
+    assert_eq!(json["payload"]["schemaVersion"], "1.0.0");
+    // Scout gap fix 2: envelope-level session field carries the new
+    // session id (not the empty string from the request's session).
+    assert_eq!(json["session"], "sess_m1");
+    assert_eq!(json["msgId"], "resp_m1");
 }
 
 // CID:gateway-phase1-tests-002 - parser_rejects_missing_msg_id_via_wire
@@ -324,7 +330,7 @@ async fn route_too_new_version_returns_400_with_code() {
 }
 
 // CID:gateway-phase1-tests-010 - catalog_validate_payload_round_trip
-// Why: catalog/Catalog::validate_payload for the synthesized error/message types surfaces the correct CatalogError variants, confirming the integration with jsonschema.
+// Why: Sanity check on Catalog::validate_payload return variants — what the parser depends on for its error mapping.
 // Verifies: sanity check on the Catalog API surface that the parser relies on.
 #[tokio::test]
 async fn catalog_validate_payload_round_trip() {
@@ -352,4 +358,32 @@ async fn catalog_validate_payload_round_trip() {
         catalog.validate_payload("does_not_exist", &session_init_ok),
         Err(CatalogError::UnknownType(_))
     ));
+}
+
+// CID:gateway-phase1-tests-011 - error_payload_serializes_with_camel_case_wire_keys
+// Why: Pin the wire shape of ErrorPayload so the future Phase 2 error_responder (which uses ErrorPayload directly) cannot regress to snake_case keys. Closes scout phase1 gap #3.
+// Verifies: schemaVersion + refMsgId keys appear exactly as documented in FLOW §Flow 3 + TRD §2.3.
+#[test]
+fn error_payload_serializes_with_camel_case_wire_keys() {
+    let payload = ErrorPayload {
+        schema_version: "1.0.0",
+        ref_msg_id: "req-42",
+        code: "MALFORMED_ENVELOPE",
+        message: "missing field msgId",
+    };
+    let json: Value = serde_json::to_value(&payload).unwrap();
+    assert!(
+        json.get("schemaVersion").is_some(),
+        "schemaVersion key missing"
+    );
+    assert!(json.get("refMsgId").is_some(), "refMsgId key missing");
+    assert!(
+        json.get("schema_version").is_none(),
+        "snake_case schema_version must not leak onto the wire"
+    );
+    assert!(
+        json.get("ref_msg_id").is_none(),
+        "snake_case ref_msg_id must not leak onto the wire"
+    );
+    assert_eq!(json["code"], "MALFORMED_ENVELOPE");
 }
