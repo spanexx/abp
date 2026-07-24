@@ -1,0 +1,59 @@
+{
+  "$comment": "Wire catalog for abp-protocol (Phase 1). Each entry maps a message type to its JSON-Schema payload. Rendered into the binary at compile time via include_str!.",
+  "types": {
+    "session/init": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "sdkType", "version"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+            "description": "Semver version of the abp-protocol catalog this payload conforms to."
+          },
+          "sdkType": {
+            "type": "string",
+            "enum": ["browser", "node"],
+            "description": "Identifies connecting SDK type."
+          },
+          "nodeSdkUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Node SDK URL (optional). Present when sdkType=browser."
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+            "description": "SDK's reported runtime version (e.g., \"1.0.0\")."
+          }
+        }
+      }
+    },
+    "error": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "refMsgId", "code", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "refMsgId": {
+            "type": "string",
+            "description": "msgId of the failed request."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable error code from TRD §2.3."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable detail."
+          }
+        }
+      }
+    }
+  }
+}

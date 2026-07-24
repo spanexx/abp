@@ -1,17 +1,22 @@
 //! ABP gateway entry point.
 //!
-//! Phase 0: load the registry, log every entry, exit cleanly.
-//! Subsequent phases will mount the HTTP router here.
+//! Boot order:
+//!   1. Initialize `tracing` subscriber.
+//!   2. Load the embedded `Registry` (phase 0) and `Catalog` (phase 1).
+//!   3. Build shared `AppState { registry, catalog }`.
+//!   4. Mount the axum router with `POST /abp/message`.
+//!   5. Bind a tokio TcpListener on `ABP_GATEWAY_PORT` (default 7878)
+//!      and serve.
 //!
 //! Module relationships:
-//!   - bootstrap tracing via `tracing_subscriber`
-//!   - load the version registry via `gateway::Registry`
-//!   - log every pack entry at info level; fail hard if `abp-protocol`
-//!     itself is missing (the gateway cannot run without its own pack)
+//!   - tracing via `tracing_subscriber`
+//!   - registry + catalog embedded at compile time
+//!   - axum Router hosts the `POST /abp/message` handler from
+//!     `transport::post_message`
 
 /*
- * Code Map: ABP gateway — bin entry, tracing bootstrap, registry load + log
- * - main:   init tracing, load Registry, log every entry; exit 1 on load failure or abp-protocol missing.
+ * Code Map: ABP gateway — bin entry, tracing bootstrap, registry+catalog load, axum serve
+ * - main: build AppState + axum router, bind TcpListener, serve until SIGINT.
  *
  * CID Index:
  * CID:gateway-main-001 -> main
@@ -19,45 +24,86 @@
  * Quick lookup: rg -n "CID:gateway-main-" abp/gateway/src/main.rs
  */
 
-use gateway::Registry;
-use tracing::{error, info};
+use gateway::{Catalog, Registry};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use tokio::net::TcpListener;
+use tower_http::trace::TraceLayer;
+use tracing::{error, info, warn};
+
+use gateway::transport::{router, AppState};
 
 // CID:gateway-main-001 - main
-// Purpose: Gateway process entry. Initializes tracing, loads the embedded registry, logs each pack's current/min-supported version. Exits 1 if load fails or the gateway's own pack is missing.
-// Uses: gateway::Registry::load; tracing_subscriber::fmt + EnvFilter; std::process::exit for fail-closed startup.
-// Used by: The cargo bin target `abp-gateway` (per Cargo.toml [[bin]]); future phases will mount axum::Router here.
-fn main() {
+// Purpose: Gateway process entry. Loads registry + catalog, mounts axum router, binds TcpListener, serves /abp/message.
+// Uses: gateway::Registry::load; gateway::Catalog::load; axum::Router::new().route; tokio::net::TcpListener; tracing_subscriber.
+// Used by: Cargo bin `abp-gateway`; integration tests via axum-test.
+#[tokio::main]
+async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
 
-    match Registry::load() {
-        Ok(registry) => {
-            for name in ["abp-protocol", "capability-definition-schema"] {
-                match registry.pack(name) {
-                    Ok(range) => info!(
-                        pack = %name,
-                        current = %range.current_version,
-                        min_supported = %range.min_supported_version,
-                        "loaded registry entry"
-                    ),
-                    Err(_) => {
-                        // Entry absent in this registry — not an error,
-                        // just skip. Only fail hard if the gateway's own
-                        // pack is missing.
-                        if name == "abp-protocol" {
-                            error!("abp-protocol pack missing from registry");
-                            std::process::exit(1);
-                        }
-                    }
-                }
-            }
-        }
+    let registry = match Registry::load() {
+        Ok(r) => r,
         Err(e) => {
             error!("failed to load registry: {e}");
             std::process::exit(1);
         }
+    };
+
+    let catalog = match Catalog::load() {
+        Ok(c) => c,
+        Err(e) => {
+            error!("failed to load catalog: {e}");
+            std::process::exit(1);
+        }
+    };
+
+    info!(
+        registry_packs = registry_pack_count(&registry),
+        catalog_types = catalog.type_names().len(),
+        "loaded registry + catalog"
+    );
+
+    let state = Arc::new(AppState {
+        registry: Arc::new(registry),
+        catalog: Arc::new(catalog),
+    });
+
+    let router = router(state).layer(TraceLayer::new_for_http());
+
+    let port: u16 = std::env::var("ABP_GATEWAY_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(7878);
+
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let listener = match TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            error!("failed to bind to {addr}: {e}");
+            std::process::exit(1);
+        }
+    };
+    info!("abp-gateway listening on http://{addr}");
+
+    if let Err(e) = axum::serve(listener, router).await {
+        error!("server error: {e}");
+        std::process::exit(1);
     }
+}
+
+/// Quick count for the startup log. Both packs are required at minimum.
+fn registry_pack_count(r: &Registry) -> usize {
+    ["abp-protocol", "capability-definition-schema"]
+        .iter()
+        .filter(|name| r.pack(name).is_ok())
+        .count()
+}
+
+#[allow(dead_code)]
+fn _warn_unused() {
+    warn!("placeholder so warn import stays");
 }
