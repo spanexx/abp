@@ -202,6 +202,22 @@ impl Registry {
     pub fn is_accepted(&self, pack: &str, version: &Version) -> Result<bool, RegistryError> {
         Ok(self.pack(pack)?.accepts(version))
     }
+
+    /// The version of the `abp-protocol` pack the gateway currently speaks.
+    /// This is the value the wire layer stamps into the `payload.schemaVersion`
+    /// field of every universal-error response (FLOW §Flow 3). Returns
+    /// the hardcoded fallback `"1.0.0"` if the abp-protocol pack is not
+    /// in the registry — a development setup error, not a runtime case.
+    // CID:gateway-registry-010 - Registry::current_version
+    // Purpose: Single source of truth for the gateway's wire-level protocol version. Stamped into every error response and into future server-initiated envelopes so the client knows which protocol to use.
+    // Uses: Registry::pack; VersionRange::current_version.
+    // Used by: error_responder::universal_error (Phase 2); future server-pushed envelopes.
+    // Discovered: returning a &str (not String) keeps the call site zero-allocation; the fallback is the hardcoded literal so the borrow lasts for 'static.
+    pub fn current_version(&self) -> &str {
+        self.pack("abp-protocol")
+            .map(|r| r.current_version.as_str())
+            .unwrap_or("1.0.0")
+    }
 }
 
 fn parse_semver(pack: &str, field: &str, raw: &str) -> Result<Version, RegistryError> {

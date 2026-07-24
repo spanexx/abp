@@ -1,5 +1,5 @@
 {
-  "$comment": "Wire catalog for abp-protocol (Phase 1). Each entry maps a message type to its JSON-Schema payload. Rendered into the binary at compile time via include_str!.",
+  "$comment": "Wire catalog for abp-protocol (Phase 2). Every entry maps a message type to its JSON-Schema payload. Rendered into the binary at compile time via include_str!. Phase 2 adds the full MESSAGE_CATALOG set so router dispatch distinguishes HANDLER_NOT_REGISTERED (catalog-known, no handler) from UNKNOWN_TYPE (not in catalog at all).",
   "types": {
     "session/init": {
       "payloadSchema": {
@@ -26,6 +26,183 @@
             "type": "string",
             "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
             "description": "SDK's reported runtime version (e.g., \"1.0.0\")."
+          }
+        }
+      }
+    },
+    "session/link": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "linkId"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "linkId": {
+            "type": "string",
+            "description": "Idempotency token for the link."
+          }
+        }
+      }
+    },
+    "session/unlink": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "linkId"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "linkId": {
+            "type": "string",
+            "description": "Idempotency token of the link being torn down."
+          }
+        }
+      }
+    },
+    "browser/open": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "url"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Target URL the agent wants to open."
+          }
+        }
+      }
+    },
+    "tab/claim": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "tabId"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "tabId": {
+            "type": "string",
+            "description": "Tab being claimed by this session."
+          }
+        }
+      }
+    },
+    "tab/release": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "tabId"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "tabId": {
+            "type": "string",
+            "description": "Tab being released by this session."
+          }
+        }
+      }
+    },
+    "consent/request": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "requestId", "templateId", "templateData"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Correlates the matching consent/response."
+          },
+          "templateId": {
+            "type": "string",
+            "description": "Which consent template to render (e.g., 'mutate-confirm')."
+          },
+          "templateData": {
+            "type": "object",
+            "description": "Structured data the template fills in.",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "consent/response": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "requestId", "approved"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "From the matching consent/request."
+          },
+          "approved": {
+            "type": "boolean",
+            "description": "User's decision."
+          }
+        }
+      }
+    },
+    "capability/invoke": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "capabilityId", "input"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "capabilityId": {
+            "type": "string",
+            "description": "Which capability to invoke (e.g., 'read_user')."
+          },
+          "input": {
+            "type": "object",
+            "description": "Per-capability input matching the registered inputSchema.",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "capability/result": {
+      "payloadSchema": {
+        "type": "object",
+        "required": ["schemaVersion", "correlationId", "output"],
+        "additionalProperties": true,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "correlationId": {
+            "type": "string",
+            "description": "Matches an earlier capability/invoke."
+          },
+          "output": {
+            "type": "object",
+            "description": "Per-capability output matching the registered outputSchema.",
+            "additionalProperties": true
           }
         }
       }

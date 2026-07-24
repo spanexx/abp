@@ -4,12 +4,14 @@
 //! `browser-consent-ui`, ...) can `use gateway::{AbpError, Registry}`.
 //!
 //! Module layout:
-//!   - `error`:    AbpError + ErrorCode + ErrorPayload (universal error shape)
-//!   - `registry`: Registry + RegistryError + VersionRange (version-of-truth)
+//!   - `error`:           AbpError + ErrorCode + ErrorPayload (universal error shape)
+//!   - `error_responder`: universal_error() — single funnel for every wire-layer failure
+//!   - `registry`:        Registry + RegistryError + VersionRange (version-of-truth)
 
 pub mod catalog;
 pub mod envelope;
 pub mod error;
+pub mod error_responder;
 pub mod handlers;
 pub mod parser;
 pub mod registry;
@@ -34,14 +36,24 @@ pub use catalog::Catalog;
 // Used by: this crate's parser (per-message schemaVersion check); handler packs that need to resolve pack names.
 pub use registry::{Registry, RegistryError, VersionRange};
 
+// CID:gateway-lib-004 - pub use error_responder::universal_error
+// Purpose: Re-export the universal error responder so transport + future handler packs funnel every error through the same one function.
+// Uses: gateway::error_responder module.
+// Used by: transport::post_message (Phase 2); future handler-pack catch paths (Phase 4+).
+// Discovered: re-exporting the function (not just the module) makes the call site read `gateway::universal_error(req, err)` — the import line documents the intent without a `use` deep-path.
+pub use error_responder::universal_error;
+
 /*
  * Code Map: ABP gateway — crate root & public surface
  * - pub use error::{AbpError, ErrorCode}:           re-exports of error type + stable code enum
  * - pub use registry::{Registry, ...}:              re-exports of registry reader + per-pack version range
+ * - pub use error_responder::universal_error:       re-exports of the single wire-layer error funnel
  *
  * CID Index:
  * CID:gateway-lib-001 -> pub use error::{AbpError, ErrorCode}
- * CID:gateway-lib-002 -> pub use registry::{Registry, RegistryError, VersionRange}
+ * CID:gateway-lib-002 -> pub use catalog::Catalog
+ * CID:gateway-lib-003 -> pub use registry::{Registry, RegistryError, VersionRange}
+ * CID:gateway-lib-004 -> pub use error_responder::universal_error
  *
  * Quick lookup: rg -n "CID:gateway-lib-" abp/gateway/src/lib.rs
  */
