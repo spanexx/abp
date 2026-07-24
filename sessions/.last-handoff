@@ -1,94 +1,50 @@
-# Handoff: Agent Bridge SDK — abp-protocol Phase 0 complete; precommit script next
+# Handoff: Agent Bridge SDK — abp-protocol Phase 2 complete; manual commit pending
 
 ## What was done
 
-Phase 0 of the `abp-protocol` pack shipped, reviewed, and re-reviewed clean.
+Phase 2 of the `abp-protocol` pack — Universal Error + Missing-Handler Distinction — implemented, tested, precommit-clean. Full handoff at [`abp/sessions/2026-07-24-abp-protocol-phase2.handoff.md`](abp/sessions/2026-07-24-abp-protocol-phase2.handoff.md). Phase 2 review at [`.reviews/phase2-review.md`](.reviews/phase2-review.md).
 
-**Repo state** (branch `main`, 4 new commits on top of `e034194`):
+**Code shipped** (6 files, unstaged → staged, awaiting manual commit per user preference):
 
-| SHA | Message |
-|---|---|
-| `6257b86` | feat(abp-protocol): PRD/TRD/FLOW/catalog aligned with D-13 schema versioning |
-| `916ef2f` | feat(gateway): Phase 0 wire-layer foundation |
-| `2f2378c` | feat(abp-protocol): IMPL — 5-phase execution plan for wire layer |
-| `d8a5dd1` | fix(abp-protocol): address Phase 0 review gaps (D-14) |
-| `8e2bd8f` | fix(docs): move D-14 from Open to Resolved in drift log |
+- NEW `gateway/src/error_responder.rs` — single `universal_error(request, err, gateway_version)` funnel; `error_envelope_for` builder; `response_status` mapping.
+- NEW `gateway/tests/phase2.rs` — 14 tests.
+- MOD `gateway/src/lib.rs` — re-export `error_responder::universal_error`; Code Map + CID Index header moved to top of file.
+- MOD `gateway/src/registry.rs` — new `Registry::current_version() -> &str` returning the abp-protocol pack's current_version.
+- MOD `gateway/src/transport/post_message.rs` — uses `universal_error` on every error site.
+- MOD `gateway/catalog/catalog.json` — 9 new types: session/link, session/unlink, browser/open, tab/claim, tab/release, consent/request, consent/response, capability/invoke, capability/result.
 
-**Code shipped** under `gateway/`:
-- `Cargo.toml` — pins axum 0.8, tokio (full), serde, serde_json, semver, **jsonschema 0.28** (not 0.48 — see drift), ulid 1 (serde feature), thiserror 1, anyhow, tower, tower-http 0.6, tracing, tracing-subscriber, schemars 1, ts-rs 12
-- `Cargo.lock` — resolved
-- `src/lib.rs` — re-exports `{AbpError, ErrorCode, Registry, RegistryError, VersionRange}`
-- `src/registry.rs` — Registry loaded via `include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/protocol/registry.json"))`; `VersionRange` derives `Serialize, Deserialize, JsonSchema, TS` with `String` version fields
-- `src/error.rs` — AbpError enum, 8 codes, StatusCode mapping
-- `src/main.rs` — bin entry that loads + logs every registry entry
-- `tests/phase0.rs` — **8/8 tests passing**
+**Docs shipped**:
+- `docs/features/abp-protocol/IMPL-abp-protocol.md` — Phase 0/1/2 all marked `<!-- phase-N: DONE 2026-07-24 -->`.
+- `docs/drift.md` — D-15 added (Medium) + resolved in same phase. Response schemaVersion semantic: gateway's current version, not the request's.
 
-**Docs created/updated**:
-- `docs/features/abp-protocol/{PRD,TRD,FLOW,IMPL,MESSAGE_CATALOG}-abp-protocol.md` — all aligned with D-13 (registry-driven `schemaVersion` in payload root)
-- `CONTEXT.md` — envelope/registry/schemaVersion glossary entries updated
-- `docs/drift.md` — D-14 entry filed, then **Resolved** after round-2 review
+**Tests**: 33/33 pass (8 phase0 + 11 phase1 + 14 phase2). `cargo clippy -D warnings` clean. `cargo fmt` clean.
 
-**Reviews**:
-- `gateway/.reviews/phase0-review.md` — Round 1 surfaced 3 gaps (build.rs, version mismatch, schemars+ts-rs missing)
-- `gateway/.reviews/phase0-review-r2.md` — Round 2 reported `✓ Aligned`, 0 code gaps
+**Precommit**: 5/5 checks PASS (cargo, comments, tests-real, tdd, drift).
+
+## Drift filed + resolved this phase
+
+- **D-15** (Medium) — `error_responder::error_envelope_for` originally read the response's `payload.schemaVersion` from the request's payload. FLOW §Flow 3 example shows the gateway's current version (1.0.0) even when the request claimed 3.0.0. Test `universal_error_builds_exact_wire_shape` now pins request=3.0.0 → response=1.0.0.
 
 ## Key decisions made this session
 
-1. **D-13 schemaVersion policy** propagated into all four docs. Envelope field is **`schemaVersion` inside `payload`** (not `v` at envelope root). Registry is single source of truth.
-2. **Path B on the review gaps**: update docs to match the versions Cargo resolved (jsonschema 0.28 / ulid 1 / thiserror 1), not force the versions the opensrc skill originally recorded. Updated IMPL §7 + added §8 with corrected call patterns.
-3. **Stack**: Rust + Axum (per `docs/rough.txt`). HTML not yet served; the gateway is `cargo run` from the `gateway/` directory.
-
-## Open drifts (still actionable, not mine this session)
-
-From `docs/drift.md`:
-- D-5 (Medium), D-6 (Medium), D-7 (Medium), D-8 (Medium), D-9 (Low), D-11 (Low), D-12 (Low) — all pre-existing, not touched this session
-- D-5 owner is `browser-consent-ui` / `session-linking-authorization` etc., not `abp-protocol`
+1. **error_responder is the single funnel** — every error site in `transport::post_message` calls `universal_error(request, err, gateway_version)`. The Phase 1 inline helper is gone.
+2. **Response schemaVersion = gateway's version** (D-15). Echoes the version of the protocol the gateway actually speaks, not the version the client claimed.
+3. **`Registry::current_version()`** is the single source of truth for the gateway's wire version. Returns `&str` to keep the call site zero-alloc.
+4. **Catalog expansion** includes all 9 types from MESSAGE_CATALOG.md so the router can distinguish HANDLER_NOT_REGISTERED (catalog-known, no handler) from UNKNOWN_TYPE (not in catalog).
+5. **Phase 2 + Phase 0/1 markers** all updated in IMPL.
 
 ## Next work
 
-**Precommit script.** The next session is about building a precommit hook that gates commits per `docs/AGENTS.md` axiom "Precommit Fail-Closed. Doc drift + missing TSDoc/types fail the commit. No `--no-verify`."
+**Phase 3** of `abp-protocol`: Streaming + Polling Endpoints. Blocks: none. Ready when the user commits Phase 2.
 
-What this likely means in practice for this repo:
-1. A `.precommit-config.yaml` or a custom `scripts/precommit.sh` (or `.gate.sh`).
-2. Hooks that run on `git commit` (or staged-files only): rustfmt, clippy `-D warnings`, cargo test for `gateway/`, drift detection (does any committed doc claim `v` field but registry says `schemaVersion`?), TSDoc/type checks for public surface.
-3. Wire it into the existing `.agents/` infrastructure if there is one — check `.agents/bin/` first.
-4. Fail-closed: if any check fails, exit non-zero; allow `--no-verify` only with a registered explicit override (per AGENTS.md axiom).
+## Pre-existing items to clean up
 
-## Skills relevant to next session
+- `D gateway/.reviews/phase1-review.md` (untracked deletion, was 12 KiB). Pre-existing from before this session. User decides: `git restore` or `git rm`.
 
-- `build-ci-discipline` — primary skill for precommit / CI gates
-- `patch-tool-and-delegate-patterns` — for editing the gate script
-- `simplify-code` — if cleanup needed along the way
-- `requesting-code-review` — once the gate script exists, request review before merging
-- `feature-pipeline` — only if precommit triggers re-doing Phase 0 (unlikely)
-- `handoff` — to wrap if work continues beyond this
+## Gate
 
-## Files / paths the next agent should read first
+User replies with one of:
 
-1. `AGENTS.md` — axioms, especially the "Precommit Fail-Closed" line
-2. `docs/philosophy.md` — engine philosophy
-3. `gateway/Cargo.toml` — current pin set
-4. `.agents/bin/` — list to see if any existing script is a starting point
-5. `.git/hooks/` — list to see if a `pre-commit` sample is already there
-6. The other Phase-0 review reports under `gateway/.reviews/`
-
-## Repo state guard
-
-- Branch: `main`, **clean working tree** (no uncommitted files of mine).
-- `gateway/target/` is gitignored; safe to leave alone.
-- `~/.local/share/opencode/opencode.db*` was wiped during this session as part of `opencode-orchestration` skill DB-corruption recovery. Probe test confirmed subsequent opencode runs work.
-
-## If the user message looks lost
-
-Victor drove this session explicitly:
-1. Set cwd
-2. Run situation-awareness
-3. (correction) Phase 1 = abp-protocol = already complete
-4. Write IMPL (followed feature-pipeline + write-implementation-plan formats)
-5. Synced 4 docs + created MESSAGE_CATALOG + updated CONTEXT.md to apply D-13
-6. Approved IMPL → shipped Phase 0 in 4 commits
-7. Rejected my Phase-1 self-review → opencode scout review surfaced 3 real gaps
-8. Chose Path B → fixed gaps, re-reviewed clean, fixed drift
-9. **Asked for handoff + precommit script next**
-
-Last commit: `8e2bd8f`.
+- **Continue** — execute-pack starts Phase 3 (Streaming + Polling).
+- **Pause** — stop, this handoff persists; the user takes the commit offline.
+- **Revert Phase 2** — `git restore gateway/src/lib.rs gateway/src/registry.rs gateway/src/transport/post_message.rs && rm gateway/src/error_responder.rs gateway/tests/phase2.rs && git checkout gateway/catalog/catalog.json && git checkout docs/features/abp-protocol/IMPL-abp-protocol.md docs/drift.md`. Then redo Phase 2.

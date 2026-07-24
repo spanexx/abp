@@ -26,6 +26,11 @@ use crate::parser;
 use crate::router;
 use crate::transport::AppState;
 
+// CID:gateway-transport-post-message-001 - handle
+// Purpose: Axum handler for POST /abp/message. Thin orchestrator (parse -> dispatch -> respond); every error path funnels through universal_error so the wire shape stays consistent.
+// Uses: axum::Json; parser::parse_envelope; router::{dispatch, response_envelope}; error_responder::universal_error.
+// Used by: transport::router (mount); integration tests.
+// Discovered: keeping the handler a thin orchestrator and pushing every error path into universal_error means a future change to the error wire shape (e.g., adding a correlationId for streaming) lands in one place instead of every handler.
 pub async fn handle(
     State(state): State<Arc<AppState>>,
     Json(request): Json<Envelope>,

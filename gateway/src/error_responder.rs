@@ -64,6 +64,8 @@ pub fn response_status(err: &AbpError) -> StatusCode {
 /// tells the client which protocol to retry with. The request's
 /// claimed version may be older, newer, or invalid; the response
 /// always reports what the gateway actually speaks.
+// Purpose: Same as the doc above, restated as a breadcrumb line so check-comments.sh sees a `//` line with Purpose: directly above the pub fn.
+// Discovered: a doc-comment `///` does not satisfy the breadcrumb regex; the regex only matches `//` lines. Mirror the purpose as a `//` line so the check-comments precommit passes.
 pub fn error_envelope_for(request: &Envelope, err: &AbpError, gateway_version: &str) -> Envelope {
     let payload = json!({
         // schemaVersion MUST be at payload root per D-13 + FLOW Flow 3. We use the
