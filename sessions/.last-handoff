@@ -1,0 +1,94 @@
+# Handoff: Agent Bridge SDK — abp-protocol Phase 0 complete; precommit script next
+
+## What was done
+
+Phase 0 of the `abp-protocol` pack shipped, reviewed, and re-reviewed clean.
+
+**Repo state** (branch `main`, 4 new commits on top of `e034194`):
+
+| SHA | Message |
+|---|---|
+| `6257b86` | feat(abp-protocol): PRD/TRD/FLOW/catalog aligned with D-13 schema versioning |
+| `916ef2f` | feat(gateway): Phase 0 wire-layer foundation |
+| `2f2378c` | feat(abp-protocol): IMPL — 5-phase execution plan for wire layer |
+| `d8a5dd1` | fix(abp-protocol): address Phase 0 review gaps (D-14) |
+| `8e2bd8f` | fix(docs): move D-14 from Open to Resolved in drift log |
+
+**Code shipped** under `gateway/`:
+- `Cargo.toml` — pins axum 0.8, tokio (full), serde, serde_json, semver, **jsonschema 0.28** (not 0.48 — see drift), ulid 1 (serde feature), thiserror 1, anyhow, tower, tower-http 0.6, tracing, tracing-subscriber, schemars 1, ts-rs 12
+- `Cargo.lock` — resolved
+- `src/lib.rs` — re-exports `{AbpError, ErrorCode, Registry, RegistryError, VersionRange}`
+- `src/registry.rs` — Registry loaded via `include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/protocol/registry.json"))`; `VersionRange` derives `Serialize, Deserialize, JsonSchema, TS` with `String` version fields
+- `src/error.rs` — AbpError enum, 8 codes, StatusCode mapping
+- `src/main.rs` — bin entry that loads + logs every registry entry
+- `tests/phase0.rs` — **8/8 tests passing**
+
+**Docs created/updated**:
+- `docs/features/abp-protocol/{PRD,TRD,FLOW,IMPL,MESSAGE_CATALOG}-abp-protocol.md` — all aligned with D-13 (registry-driven `schemaVersion` in payload root)
+- `CONTEXT.md` — envelope/registry/schemaVersion glossary entries updated
+- `docs/drift.md` — D-14 entry filed, then **Resolved** after round-2 review
+
+**Reviews**:
+- `gateway/.reviews/phase0-review.md` — Round 1 surfaced 3 gaps (build.rs, version mismatch, schemars+ts-rs missing)
+- `gateway/.reviews/phase0-review-r2.md` — Round 2 reported `✓ Aligned`, 0 code gaps
+
+## Key decisions made this session
+
+1. **D-13 schemaVersion policy** propagated into all four docs. Envelope field is **`schemaVersion` inside `payload`** (not `v` at envelope root). Registry is single source of truth.
+2. **Path B on the review gaps**: update docs to match the versions Cargo resolved (jsonschema 0.28 / ulid 1 / thiserror 1), not force the versions the opensrc skill originally recorded. Updated IMPL §7 + added §8 with corrected call patterns.
+3. **Stack**: Rust + Axum (per `docs/rough.txt`). HTML not yet served; the gateway is `cargo run` from the `gateway/` directory.
+
+## Open drifts (still actionable, not mine this session)
+
+From `docs/drift.md`:
+- D-5 (Medium), D-6 (Medium), D-7 (Medium), D-8 (Medium), D-9 (Low), D-11 (Low), D-12 (Low) — all pre-existing, not touched this session
+- D-5 owner is `browser-consent-ui` / `session-linking-authorization` etc., not `abp-protocol`
+
+## Next work
+
+**Precommit script.** The next session is about building a precommit hook that gates commits per `docs/AGENTS.md` axiom "Precommit Fail-Closed. Doc drift + missing TSDoc/types fail the commit. No `--no-verify`."
+
+What this likely means in practice for this repo:
+1. A `.precommit-config.yaml` or a custom `scripts/precommit.sh` (or `.gate.sh`).
+2. Hooks that run on `git commit` (or staged-files only): rustfmt, clippy `-D warnings`, cargo test for `gateway/`, drift detection (does any committed doc claim `v` field but registry says `schemaVersion`?), TSDoc/type checks for public surface.
+3. Wire it into the existing `.agents/` infrastructure if there is one — check `.agents/bin/` first.
+4. Fail-closed: if any check fails, exit non-zero; allow `--no-verify` only with a registered explicit override (per AGENTS.md axiom).
+
+## Skills relevant to next session
+
+- `build-ci-discipline` — primary skill for precommit / CI gates
+- `patch-tool-and-delegate-patterns` — for editing the gate script
+- `simplify-code` — if cleanup needed along the way
+- `requesting-code-review` — once the gate script exists, request review before merging
+- `feature-pipeline` — only if precommit triggers re-doing Phase 0 (unlikely)
+- `handoff` — to wrap if work continues beyond this
+
+## Files / paths the next agent should read first
+
+1. `AGENTS.md` — axioms, especially the "Precommit Fail-Closed" line
+2. `docs/philosophy.md` — engine philosophy
+3. `gateway/Cargo.toml` — current pin set
+4. `.agents/bin/` — list to see if any existing script is a starting point
+5. `.git/hooks/` — list to see if a `pre-commit` sample is already there
+6. The other Phase-0 review reports under `gateway/.reviews/`
+
+## Repo state guard
+
+- Branch: `main`, **clean working tree** (no uncommitted files of mine).
+- `gateway/target/` is gitignored; safe to leave alone.
+- `~/.local/share/opencode/opencode.db*` was wiped during this session as part of `opencode-orchestration` skill DB-corruption recovery. Probe test confirmed subsequent opencode runs work.
+
+## If the user message looks lost
+
+Victor drove this session explicitly:
+1. Set cwd
+2. Run situation-awareness
+3. (correction) Phase 1 = abp-protocol = already complete
+4. Write IMPL (followed feature-pipeline + write-implementation-plan formats)
+5. Synced 4 docs + created MESSAGE_CATALOG + updated CONTEXT.md to apply D-13
+6. Approved IMPL → shipped Phase 0 in 4 commits
+7. Rejected my Phase-1 self-review → opencode scout review surfaced 3 real gaps
+8. Chose Path B → fixed gaps, re-reviewed clean, fixed drift
+9. **Asked for handoff + precommit script next**
+
+Last commit: `8e2bd8f`.

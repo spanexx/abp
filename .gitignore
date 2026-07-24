@@ -1,0 +1,9 @@
+# .agents/
+prompt-log.db
+# learned/applied/
+# Rust — gateway crate
+abp/gateway/target/
+
+# Precommit gate run state
+.precommit/
+target/

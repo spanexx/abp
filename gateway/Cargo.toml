@@ -1,0 +1,47 @@
+[package]
+name = "gateway"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "abp-gateway"
+path = "src/main.rs"
+
+[build-dependencies]
+# Embed the registry.json at build time so the binary is self-contained.
+# We avoid a heavy build dep and just use include_str! via a generated path.
+
+[dependencies]
+# HTTP framework + async runtime
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Semver parsing — registry reads versions from JSON
+semver = "1"
+
+# Schema validation
+jsonschema = "0.28"
+
+# msgId generator
+ulid = { version = "1", features = ["std", "serde"] }
+
+# Error plumbing
+thiserror = "1"
+anyhow = "1"
+
+# Middleware (Phase 4)
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace"] }
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+schemars = "1.2.1"
+ts-rs = "12.0.1"
+
+[dev-dependencies]
+# Anything test-only goes here.
