@@ -28,7 +28,7 @@ install() {
 #!/usr/bin/env bash
 # Auto-installed by scripts/install-hook.sh.
 # Edit scripts/precommit.sh — not this file.
-exec bash "${PRECOMMIT_ROOT}/abp/scripts/precommit.sh"
+exec bash "${PRECOMMIT_ROOT}/scripts/precommit.sh"
 EOF
     chmod +x "${HOOK}"
     echo "Installed pre-commit hook at ${HOOK}"

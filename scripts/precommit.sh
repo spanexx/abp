@@ -19,7 +19,7 @@
 set -e
 
 PRECOMMIT_ROOT="$(git rev-parse --show-toplevel)"
-SCRIPTS_DIR="${PRECOMMIT_ROOT}/abp/scripts"
+SCRIPTS_DIR="${PRECOMMIT_ROOT}/scripts"
 
 # Reset the run-report.
 mkdir -p "${PRECOMMIT_ROOT}/.precommit"
